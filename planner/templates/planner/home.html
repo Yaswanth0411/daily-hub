@@ -1,0 +1,99 @@
+{% extends "planner/base.html" %}
+
+{% block title %}Home — {{ profile.app_title }}{% endblock %}
+
+{% block content %}
+<div class="hero">
+    <div class="hero-greeting">{{ greeting }}</div>
+    <h1>{{ profile.owner_name }} 👋</h1>
+    <p class="date-line">{{ today|date:"l, F j, Y" }}</p>
+</div>
+
+<div class="stats-row">
+    <div class="stat-card">
+        <div class="value">{{ done_count }}/{{ total_tasks }}</div>
+        <div class="label">Tasks done today</div>
+    </div>
+    <div class="stat-card">
+        <div class="value">{{ study_hours_display }}</div>
+        <div class="label">Time logged today</div>
+    </div>
+    <div class="stat-card">
+        <div class="value">{{ pomodoro_count }}</div>
+        <div class="label">Pomodoros today</div>
+    </div>
+</div>
+
+<div class="quick-actions">
+    <a href="{% url 'daily' %}" class="action-card">
+        <div class="icon">☀️</div>
+        <div class="title">Today's Tasks</div>
+        <div class="desc">Check off habits & log time</div>
+    </a>
+    <a href="{% url 'pomodoro' %}" class="action-card">
+        <div class="icon">🍅</div>
+        <div class="title">Start Pomodoro</div>
+        <div class="desc">25 min focused study</div>
+    </a>
+    <a href="{% url 'weekly' %}" class="action-card">
+        <div class="icon">📅</div>
+        <div class="title">Weekly View</div>
+        <div class="desc">Restrictions & time grid</div>
+    </a>
+    <a href="{% url 'settings' %}" class="action-card">
+        <div class="icon">⚙️</div>
+        <div class="title">Settings</div>
+        <div class="desc">Manage tasks & profile</div>
+    </a>
+</div>
+
+<div class="home-grid">
+    <div class="card">
+        <h2>Today's Tasks</h2>
+        {% if completions %}
+            {% for completion in completions %}
+            <div class="alert-item">
+                <span {% if completion.completed %}class="done"{% endif %}>
+                    {% if completion.completed %}✓{% else %}○{% endif %}
+                    {{ completion.task.name }}
+                </span>
+                <span class="time-badge {% if completion.on_track %}actual{% elif completion.actual_minutes > 0 %}behind{% else %}planned{% endif %}">
+                    {{ completion.actual_hours_display }}
+                </span>
+            </div>
+            {% endfor %}
+            {% if total_tasks > 5 %}
+            <p style="margin-top:0.75rem; font-size:0.85rem;">
+                <a href="{% url 'daily' %}">View all {{ total_tasks }} tasks →</a>
+            </p>
+            {% endif %}
+        {% else %}
+            <p class="empty">No tasks yet. <a href="{% url 'settings' %}">Add your first habit</a>.</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <h2>Weekly Restrictions</h2>
+        {% if restriction_alerts %}
+            {% for item in restriction_alerts %}
+            <div class="alert-item">
+                <span>{{ item.task.name }}</span>
+                <span {% if item.over_limit %}class="over"{% elif item.remaining == 0 %}class="warn"{% endif %}>
+                    {{ item.count }}/{{ item.task.weekly_limit }} {{ item.task.unit_label }}
+                </span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p class="empty">No restrictions set. <a href="{% url 'settings' %}">Add one</a> to track limits.</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if total_tasks == 0 %}
+<div class="card" style="margin-top:1rem; text-align:center; padding:2rem;">
+    <p style="font-size:1.1rem; margin-bottom:0.5rem;">Welcome to your personal daily hub!</p>
+    <p class="subtitle" style="margin-bottom:1rem;">Set up your habits and restrictions to get started.</p>
+    <a href="{% url 'settings' %}" class="btn btn-primary">Set Up My App</a>
+</div>
+{% endif %}
+{% endblock %}

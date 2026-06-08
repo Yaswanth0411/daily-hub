@@ -1,0 +1,383 @@
+{% extends "planner/base.html" %}
+
+{% block title %}Pomodoro — {{ profile.app_title }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    .pomodoro-layout {
+        display: grid;
+        grid-template-columns: 1fr 280px;
+        gap: 1.5rem;
+        align-items: start;
+    }
+    @media (max-width: 700px) {
+        .pomodoro-layout { grid-template-columns: 1fr; }
+    }
+    .pomodoro-main {
+        text-align: center;
+        padding: 2rem 1.5rem;
+    }
+    .mode-tabs {
+        display: flex;
+        justify-content: center;
+        gap: 0.5rem;
+        margin-bottom: 1.5rem;
+        flex-wrap: wrap;
+    }
+    .mode-tab {
+        padding: 0.5rem 1rem;
+        border: 2px solid var(--border);
+        border-radius: 20px;
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+        cursor: pointer;
+        font-weight: 500;
+        font-size: 0.9rem;
+        transition: all 0.2s;
+    }
+    .mode-tab.active { border-color: var(--primary); background: rgba(129, 140, 248, 0.15); color: var(--primary); }
+    .mode-tab.work.active { border-color: var(--danger); background: rgba(248, 113, 113, 0.12); color: var(--danger); }
+    .mode-tab.break.active { border-color: var(--success); background: rgba(74, 222, 128, 0.12); color: var(--success); }
+    .timer-ring {
+        position: relative;
+        width: 220px;
+        height: 220px;
+        margin: 0 auto 1.5rem;
+    }
+    .timer-ring svg { transform: rotate(-90deg); }
+    .timer-ring circle.bg { fill: none; stroke: var(--border); stroke-width: 8; }
+    .timer-ring circle.progress {
+        fill: none;
+        stroke-width: 8;
+        stroke-linecap: round;
+        transition: stroke-dashoffset 1s linear;
+    }
+    .timer-ring.work .progress { stroke: var(--danger); }
+    .timer-ring.break .progress { stroke: var(--success); }
+    .timer-text {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    .timer-text .time {
+        font-size: 3rem;
+        font-weight: 700;
+        font-family: monospace;
+        line-height: 1;
+    }
+    .timer-text .label {
+        font-size: 0.85rem;
+        color: #666;
+        margin-top: 0.25rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .timer-controls {
+        display: flex;
+        justify-content: center;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+    }
+    .timer-controls .btn { min-width: 90px; }
+    .study-select {
+        margin: 1.5rem 0 0.5rem;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    .study-select select {
+        padding: 0.5rem 0.75rem;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        min-width: 200px;
+    }
+    .stats-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+    .stat-box {
+        background: var(--bg-elevated);
+        border-radius: 8px;
+        padding: 1rem;
+        text-align: center;
+    }
+    .stat-box .num {
+        font-size: 1.8rem;
+        font-weight: 700;
+        color: var(--accent);
+    }
+    .stat-box .lbl { font-size: 0.8rem; color: var(--text-muted); }
+    .session-item {
+        display: flex;
+        justify-content: space-between;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.85rem;
+    }
+    .session-item:last-child { border-bottom: none; }
+    .session-work { color: var(--danger); font-weight: 600; }
+    .session-break { color: var(--success); }
+    .hint { color: var(--text-muted); font-size: 0.85rem; margin-top: 1rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Pomodoro Study Timer</h1>
+    <p class="subtitle">{{ today|date:"l, F j, Y" }} — 25 min focus, 5 min break, repeat</p>
+</div>
+
+<div class="pomodoro-layout">
+    <div class="card pomodoro-main">
+        <div class="mode-tabs">
+            <button type="button" class="mode-tab work active" data-mode="work">Focus ({{ work_minutes }}m)</button>
+            <button type="button" class="mode-tab break" data-mode="short_break">Short Break ({{ short_break_minutes }}m)</button>
+            <button type="button" class="mode-tab break" data-mode="long_break">Long Break ({{ long_break_minutes }}m)</button>
+        </div>
+
+        <div class="timer-ring work" id="timer-ring">
+            <svg width="220" height="220" viewBox="0 0 220 220">
+                <circle class="bg" cx="110" cy="110" r="100"></circle>
+                <circle class="progress" cx="110" cy="110" r="100"
+                        stroke-dasharray="628.32" stroke-dashoffset="0" id="progress-circle"></circle>
+            </svg>
+            <div class="timer-text">
+                <div class="time" id="display-time">{{ work_minutes }}:00</div>
+                <div class="label" id="mode-label">Focus Time</div>
+            </div>
+        </div>
+
+        <div class="timer-controls">
+            <button type="button" class="btn btn-primary" id="btn-start">Start</button>
+            <button type="button" class="btn btn-outline" id="btn-pause" disabled>Pause</button>
+            <button type="button" class="btn btn-outline" id="btn-reset">Reset</button>
+            <button type="button" class="btn btn-outline" id="btn-skip">Skip</button>
+        </div>
+
+        <div class="study-select" id="study-select-wrap">
+            <label for="study-task">Studying:</label>
+            <select id="study-task">
+                <option value="">— General study —</option>
+                {% for task in study_tasks %}
+                <option value="{{ task.id }}">{{ task.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <p class="hint" id="round-hint">After 4 pomodoros, take a long break ({{ long_break_minutes }} min).</p>
+
+        <form method="post" action="{% url 'complete_pomodoro' %}" id="complete-form" style="display:none;">
+            {% csrf_token %}
+            <input type="hidden" name="session_type" id="form-session-type">
+            <input type="hidden" name="duration_minutes" id="form-duration">
+            <input type="hidden" name="task_id" id="form-task-id">
+        </form>
+    </div>
+
+    <div>
+        <div class="card">
+            <h2 style="margin-bottom:0.75rem; font-size:1rem;">Today's Progress</h2>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="num">{{ work_count }}</div>
+                    <div class="lbl">Pomodoros</div>
+                </div>
+                <div class="stat-box">
+                    <div class="num">{{ total_study_minutes }}</div>
+                    <div class="lbl">Study minutes</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 style="margin-bottom:0.75rem; font-size:1rem;">Today's Sessions</h2>
+            {% if today_sessions %}
+                {% for session in today_sessions %}
+                <div class="session-item">
+                    <span class="{% if session.session_type == 'work' %}session-work{% else %}session-break{% endif %}">
+                        {{ session.get_session_type_display }}
+                        {% if session.task %} — {{ session.task.name }}{% endif %}
+                    </span>
+                    <span>{{ session.duration_minutes }}m</span>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="empty">No sessions yet. Start your first pomodoro!</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var WORK = {{ work_minutes }} * 60;
+    var SHORT = {{ short_break_minutes }} * 60;
+    var LONG = {{ long_break_minutes }} * 60;
+    var CIRCUMFERENCE = 2 * Math.PI * 100;
+
+    var modes = {
+        work: { seconds: WORK, label: 'Focus Time', ringClass: 'work' },
+        short_break: { seconds: SHORT, label: 'Short Break', ringClass: 'break' },
+        long_break: { seconds: LONG, label: 'Long Break', ringClass: 'break' }
+    };
+
+    var currentMode = 'work';
+    var totalSeconds = WORK;
+    var remaining = WORK;
+    var timerId = null;
+    var running = false;
+    var completedPomodoros = {{ work_count }};
+
+    var display = document.getElementById('display-time');
+    var modeLabel = document.getElementById('mode-label');
+    var ring = document.getElementById('timer-ring');
+    var progress = document.getElementById('progress-circle');
+    var btnStart = document.getElementById('btn-start');
+    var btnPause = document.getElementById('btn-pause');
+    var btnReset = document.getElementById('btn-reset');
+    var btnSkip = document.getElementById('btn-skip');
+    var studyWrap = document.getElementById('study-select-wrap');
+    var completeForm = document.getElementById('complete-form');
+
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function formatTime(secs) {
+        var m = Math.floor(secs / 60);
+        var s = secs % 60;
+        return pad(m) + ':' + pad(s);
+    }
+
+    function updateDisplay() {
+        display.textContent = formatTime(remaining);
+        var pct = remaining / totalSeconds;
+        progress.style.strokeDashoffset = CIRCUMFERENCE * (1 - pct);
+    }
+
+    function setMode(mode) {
+        currentMode = mode;
+        totalSeconds = modes[mode].seconds;
+        remaining = totalSeconds;
+        modeLabel.textContent = modes[mode].label;
+        ring.className = 'timer-ring ' + modes[mode].ringClass;
+        studyWrap.style.display = mode === 'work' ? 'flex' : 'none';
+        document.querySelectorAll('.mode-tab').forEach(function(tab) {
+            tab.classList.toggle('active', tab.dataset.mode === mode);
+        });
+        updateDisplay();
+        pause();
+    }
+
+    function playBeep() {
+        try {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.frequency.value = 800;
+            gain.gain.value = 0.3;
+            osc.start();
+            setTimeout(function() { osc.stop(); ctx.close(); }, 400);
+        } catch (e) {}
+    }
+
+    function suggestNextMode() {
+        if (currentMode === 'work') {
+            completedPomodoros++;
+            if (completedPomodoros % 4 === 0) {
+                setMode('long_break');
+            } else {
+                setMode('short_break');
+            }
+        } else {
+            setMode('work');
+        }
+    }
+
+    function logSession() {
+        var duration = Math.round(totalSeconds / 60);
+        document.getElementById('form-session-type').value = currentMode;
+        document.getElementById('form-duration').value = duration;
+        document.getElementById('form-task-id').value = document.getElementById('study-task').value;
+        completeForm.submit();
+    }
+
+    function onComplete() {
+        pause();
+        playBeep();
+        if (confirm('Session complete! Log this session?')) {
+            logSession();
+        } else {
+            suggestNextMode();
+        }
+    }
+
+    function tick() {
+        if (remaining <= 0) {
+            clearInterval(timerId);
+            timerId = null;
+            running = false;
+            btnStart.disabled = false;
+            btnPause.disabled = true;
+            onComplete();
+            return;
+        }
+        remaining--;
+        updateDisplay();
+    }
+
+    function start() {
+        if (running) return;
+        running = true;
+        btnStart.disabled = true;
+        btnPause.disabled = false;
+        timerId = setInterval(tick, 1000);
+    }
+
+    function pause() {
+        running = false;
+        if (timerId) clearInterval(timerId);
+        timerId = null;
+        btnStart.disabled = false;
+        btnPause.disabled = true;
+    }
+
+    function reset() {
+        pause();
+        remaining = totalSeconds;
+        updateDisplay();
+    }
+
+    function skip() {
+        pause();
+        if (confirm('Skip this session and log it?')) {
+            logSession();
+        } else {
+            suggestNextMode();
+        }
+    }
+
+    document.querySelectorAll('.mode-tab').forEach(function(tab) {
+        tab.addEventListener('click', function() {
+            if (!running) setMode(tab.dataset.mode);
+        });
+    });
+
+    btnStart.addEventListener('click', start);
+    btnPause.addEventListener('click', pause);
+    btnReset.addEventListener('click', reset);
+    btnSkip.addEventListener('click', skip);
+
+    progress.style.strokeDasharray = CIRCUMFERENCE;
+    updateDisplay();
+})();
+</script>
+{% endblock %}

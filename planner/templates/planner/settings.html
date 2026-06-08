@@ -1,0 +1,140 @@
+{% extends "planner/base.html" %}
+
+{% block title %}Settings — {{ profile.app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Settings</h1>
+    <p class="subtitle">Personalize your app and manage tasks.</p>
+</div>
+
+<h2 class="section-title" style="margin-top:0;">Your Profile</h2>
+<p class="subtitle" style="margin-bottom:1rem;">Make this app yours — your name and motto.</p>
+
+<div class="card">
+    <form method="post">
+        {% csrf_token %}
+        <div class="edit-fields">
+            <label>Your name</label>
+            {{ profile_form.owner_name }}
+            <label>App title</label>
+            {{ profile_form.app_title }}
+            <label>Tagline</label>
+            {{ profile_form.tagline }}
+        </div>
+        <button type="submit" name="save_profile" class="btn btn-primary">Save Profile</button>
+    </form>
+</div>
+
+<h2 class="section-title">Daily Tasks</h2>
+<p class="subtitle" style="margin-bottom:1rem;">Things you do every day — set how many hours you plan to spend.</p>
+
+<div class="card">
+    <form method="post">
+        {% csrf_token %}
+        {{ daily_form.name }}
+        <label style="font-size:0.85rem; color:#666;">Planned hours:</label>
+        {{ daily_form.planned_hours }}
+        <button type="submit" name="add_daily" class="btn btn-primary">Add Daily Task</button>
+    </form>
+</div>
+
+<div class="card">
+    {% for task in daily_tasks %}
+        {% if editing_daily_id == task.id %}
+        <div class="edit-row">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="task_id" value="{{ task.id }}">
+                <div class="edit-fields">
+                    <label>Name</label>
+                    {{ edit_daily_form.name }}
+                    <label>Planned hours</label>
+                    {{ edit_daily_form.planned_hours }}
+                </div>
+                <div class="edit-actions">
+                    <button type="submit" name="save_daily" class="btn btn-sm btn-primary">Save</button>
+                    <a href="{% url 'settings' %}" class="btn btn-sm btn-outline">Cancel</a>
+                </div>
+            </form>
+        </div>
+        {% else %}
+        <div class="task-row {% if not task.is_active %}inactive{% endif %}">
+            <span>
+                {{ task.name }} — <span class="time-badge planned">{{ task.planned_hours_display }}/day</span>
+                {% if not task.is_active %} (inactive){% endif %}
+            </span>
+            <div class="row-actions">
+                <a href="{% url 'settings' %}?edit_daily={{ task.id }}" class="btn btn-sm btn-outline">Edit</a>
+                <form method="post" action="{% url 'toggle_task_active' 'daily' task.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline">
+                        {% if task.is_active %}Deactivate{% else %}Activate{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    {% empty %}
+    <p class="empty">No daily tasks yet. Example: "Study" with 1.5 hours planned.</p>
+    {% endfor %}
+</div>
+
+<h2 class="section-title">Restriction Tasks</h2>
+<p class="subtitle" style="margin-bottom:1rem;">Activities to limit weekly — e.g. watch max 7 movies/week.</p>
+
+<div class="card">
+    <form method="post">
+        {% csrf_token %}
+        {{ restriction_form.name }}
+        <label style="font-size:0.85rem; color:#666;">Unit:</label>
+        {{ restriction_form.unit_label }}
+        <label style="font-size:0.85rem; color:#666;">Max/week:</label>
+        {{ restriction_form.weekly_limit }}
+        <button type="submit" name="add_restriction" class="btn btn-primary">Add Restriction</button>
+    </form>
+</div>
+
+<div class="card">
+    {% for task in restriction_tasks %}
+        {% if editing_restriction_id == task.id %}
+        <div class="edit-row">
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="task_id" value="{{ task.id }}">
+                <div class="edit-fields">
+                    <label>Name</label>
+                    {{ edit_restriction_form.name }}
+                    <label>Unit</label>
+                    {{ edit_restriction_form.unit_label }}
+                    <label>Max/week</label>
+                    {{ edit_restriction_form.weekly_limit }}
+                </div>
+                <div class="edit-actions">
+                    <button type="submit" name="save_restriction" class="btn btn-sm btn-primary">Save</button>
+                    <a href="{% url 'settings' %}" class="btn btn-sm btn-outline">Cancel</a>
+                </div>
+            </form>
+        </div>
+        {% else %}
+        <div class="task-row {% if not task.is_active %}inactive{% endif %}">
+            <span>
+                {{ task.name }} — max <strong>{{ task.weekly_limit }}</strong> {{ task.unit_label }}/week
+                {% if not task.is_active %} (inactive){% endif %}
+            </span>
+            <div class="row-actions">
+                <a href="{% url 'settings' %}?edit_restriction={{ task.id }}" class="btn btn-sm btn-outline">Edit</a>
+                <form method="post" action="{% url 'toggle_task_active' 'restriction' task.id %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline">
+                        {% if task.is_active %}Deactivate{% else %}Activate{% endif %}
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    {% empty %}
+    <p class="empty">No restriction tasks yet. Example: "Watch movies" — unit: movies — limit: 7.</p>
+    {% endfor %}
+</div>
+{% endblock %}

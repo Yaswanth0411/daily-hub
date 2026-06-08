@@ -1,0 +1,99 @@
+{% extends "planner/base.html" %}
+
+{% block title %}Today — {{ profile.app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Today's Tasks</h1>
+    <p class="subtitle">{{ today|date:"l, F j, Y" }} — track planned hours vs actual time</p>
+</div>
+
+{% if completions %}
+    {% for completion in completions %}
+    <div class="card task-block">
+        <div class="task-header">
+            <span class="task-name {% if completion.completed %}done{% endif %}">
+                {% if completion.completed %}✓{% else %}○{% endif %}
+                {{ completion.task.name }}
+            </span>
+            <form method="post" action="{% url 'toggle_daily' completion.id %}" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline">
+                    {% if completion.completed %}Mark Undone{% else %}Mark Done{% endif %}
+                </button>
+            </form>
+        </div>
+
+        <div class="time-info">
+            <span>Planned: <span class="time-badge planned">{{ completion.task.planned_hours_display }}</span></span>
+            <span>Actual: <span class="time-badge {% if completion.on_track %}actual{% else %}behind{% endif %}">{{ completion.actual_hours_display }}</span></span>
+            {% if completion.time_diff_minutes > 0 %}
+                <span class="done">+{{ completion.time_diff_hours }} hr over plan</span>
+            {% elif completion.time_diff_minutes < 0 and completion.actual_minutes > 0 %}
+                <span class="warn">{{ completion.time_diff_hours }} hr (behind plan)</span>
+            {% endif %}
+        </div>
+
+        <div class="progress-bar">
+            {% widthratio completion.actual_minutes completion.task.planned_minutes 100 as pct %}
+            <div class="fill {% if completion.on_track %}good{% elif completion.actual_minutes > 0 %}warn{% endif %}"
+                 style="width: {% if pct > 100 %}100{% else %}{{ pct }}{% endif %}%"></div>
+        </div>
+
+        {% if completion.timer_started_at %}
+        <div class="timer-display timer-running" id="timer-{{ completion.id }}"
+             data-started="{{ completion.timer_started_at|date:'U' }}">
+            00:00:00
+        </div>
+        <div class="timer-actions">
+            <form method="post" action="{% url 'stop_timer' completion.id %}" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-danger">Stop Timer</button>
+            </form>
+        </div>
+        {% else %}
+        <div class="timer-actions">
+            <form method="post" action="{% url 'start_timer' completion.id %}" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-success">Start Timer</button>
+            </form>
+        </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'add_hours' completion.id %}" class="manual-time">
+            {% csrf_token %}
+            <label>Log time manually:</label>
+            <input type="number" name="hours" min="0.25" max="24" step="0.25" placeholder="hrs" required>
+            <button type="submit" class="btn btn-sm btn-outline">Add</button>
+        </form>
+    </div>
+    {% endfor %}
+{% else %}
+<div class="card">
+    <p class="empty">No daily tasks yet. <a href="{% url 'settings' %}">Add some in Settings</a> with planned hours.</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    function pad(n) { return String(n).padStart(2, '0'); }
+
+    function updateTimers() {
+        document.querySelectorAll('[id^="timer-"]').forEach(function(el) {
+            var started = parseInt(el.dataset.started, 10);
+            var elapsed = Math.floor(Date.now() / 1000) - started;
+            if (elapsed < 0) elapsed = 0;
+            var h = Math.floor(elapsed / 3600);
+            var m = Math.floor((elapsed % 3600) / 60);
+            var s = elapsed % 60;
+            el.textContent = pad(h) + ':' + pad(m) + ':' + pad(s);
+        });
+    }
+
+    updateTimers();
+    setInterval(updateTimers, 1000);
+})();
+</script>
+{% endblock %}

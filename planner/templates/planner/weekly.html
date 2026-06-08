@@ -1,0 +1,106 @@
+{% extends "planner/base.html" %}
+
+{% block title %}Weekly — {{ profile.app_title }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Weekly Planner</h1>
+    <p class="subtitle">{{ week_start|date:"M j" }} – {{ week_end|date:"M j, Y" }}</p>
+</div>
+
+<h2 class="section-title" style="margin-top:0;">Restriction Counter</h2>
+<p class="subtitle" style="margin-bottom:1rem;">Tap + when you do a restricted activity. Stay within your weekly limit.</p>
+
+{% if restriction_data %}
+<div class="restriction-grid">
+    {% for item in restriction_data %}
+    <div class="card counter-card">
+        <div class="counter-label">{{ item.task.name }}</div>
+        <div class="counter-display {% if item.over_limit %}over{% elif item.at_limit %}warn{% endif %}">
+            {{ item.count }}<span class="sep">/</span>{{ item.task.weekly_limit }}
+        </div>
+        <div class="counter-label">{{ item.task.unit_label }} this week</div>
+
+        {% if item.over_limit %}
+            <p class="over" style="margin-top:0.5rem;">Over limit by {{ item.over_by }} — slow down!</p>
+        {% elif item.at_limit %}
+            <p class="warn" style="margin-top:0.5rem;">Limit reached — {{ item.remaining }} left</p>
+        {% else %}
+            <p style="margin-top:0.5rem; color:#666;">{{ item.remaining }} {{ item.task.unit_label }} remaining</p>
+        {% endif %}
+
+        <div class="progress-bar" style="margin:0.75rem 0;">
+            {% widthratio item.count item.task.weekly_limit 100 as pct %}
+            <div class="fill {% if item.over_limit %}over{% elif item.at_limit %}warn{% endif %}"
+                 style="width: {% if pct > 100 %}100{% else %}{{ pct }}{% endif %}%"></div>
+        </div>
+
+        <div class="counter-actions">
+            <form method="post" action="{% url 'undo_restriction' item.task.id %}" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="counter-btn sub" {% if item.count == 0 %}disabled{% endif %} title="Undo last">−</button>
+            </form>
+            <form method="post" action="{% url 'log_restriction' item.task.id %}" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="counter-btn add" title="Log one">+</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card">
+    <p class="empty">No restriction tasks yet. <a href="{% url 'settings' %}">Add one like "Watch movies" with limit 7</a>.</p>
+</div>
+{% endif %}
+
+<h2 class="section-title">Daily Time Tracker</h2>
+<p class="subtitle" style="margin-bottom:1rem;">Planned vs actual hours spent each day.</p>
+
+{% if daily_grid %}
+<div class="card" style="overflow-x:auto;">
+    <table>
+        <thead>
+            <tr>
+                <th style="text-align:left;">Task</th>
+                {% for day in week_days %}
+                <th>{{ day|date:"D" }}</th>
+                {% endfor %}
+                <th>Week Total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in daily_grid %}
+            <tr>
+                <td style="text-align:left;">
+                    {{ row.task.name }}
+                    <br><small style="color:#888;">{{ row.task.planned_hours_display }}/day planned</small>
+                </td>
+                {% for day, completion in row.days %}
+                <td>
+                    {% if completion and completion.actual_minutes > 0 %}
+                        <span class="time-badge {% if completion.on_track %}actual{% else %}behind{% endif %}">
+                            {{ completion.actual_hours_display }}
+                        </span>
+                        {% if completion.completed %}<br><span class="check">✓</span>{% endif %}
+                    {% elif completion and completion.completed %}
+                        <span class="check">✓</span>
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                {% endfor %}
+                <td>
+                    <strong>{{ row.week_total_actual_hours }}</strong> / {{ row.week_total_planned_hours }} hr
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="card">
+    <p class="empty">No daily tasks configured yet.</p>
+</div>
+{% endif %}
+{% endblock %}
