@@ -20,4 +20,4 @@ Write-Host "  Phone:   http://${ip}:8000  (same Wi-Fi)" -ForegroundColor Green
 Write-Host ""
 
 python manage.py migrate --no-input
-python -m gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2
+python -m waitress --listen=0.0.0.0:8000 config.wsgi:application

@@ -9,7 +9,7 @@ $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
 $Shortcut.TargetPath = "powershell.exe"
 $Shortcut.Arguments = "-WindowStyle Hidden -ExecutionPolicy Bypass -File `"$StartScript`""
 $Shortcut.WorkingDirectory = $ProjectRoot
-$Shortcut.Description = "My Daily Hub — personal planner app"
+$Shortcut.Description = "My Daily Hub personal planner app"
 $Shortcut.Save()
 
 Write-Host "Installed! Daily Hub will start automatically when you log in." -ForegroundColor Green
